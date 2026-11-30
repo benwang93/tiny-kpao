@@ -1,0 +1,36 @@
+name: Fetch OpenStreetMap data
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/osm.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query Overpass around KPAO
+        run: |
+          mkdir -p data
+          # Airport features within the KPAO aerodrome area, plus buildings and major roads nearby
+          Q='[out:json][timeout:180];
+          (
+            way["aeroway"](37.445,-122.135,37.478,-122.095);
+            node["aeroway"](37.445,-122.135,37.478,-122.095);
+            way["building"](37.40,-122.20,37.52,-122.03);
+            way["highway"~"motorway|trunk|primary|secondary"](37.36,-122.27,37.58,-121.96);
+            way["leisure"="golf_course"](37.43,-122.15,37.49,-122.08);
+          );
+          out geom tags;'
+          for url in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter; do
+            curl -sf -m 300 --data-urlencode "data=$Q" "$url" -o data/osm-raw.json && break
+          done
+          ls -la data
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data/osm-raw.json
+          git commit -m "Update OpenStreetMap extract for KPAO" || echo "no changes"
+          git push
