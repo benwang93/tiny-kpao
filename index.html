@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#bfe0f0;font:15px/1.4 
 #hud p{margin:4px 0 0;color:#ddd;font-size:13px}
 #status{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:#fff}
 #status i{width:9px;height:9px;border-radius:50%;background:#888;display:inline-block}
-#status.live i{background:#2fd35b;box-shadow:0 0 8px #2fd35b}#status.demo i{background:var(--yel)}
+#status.live i{background:#2fd35b;box-shadow:0 0 8px #2fd35b}#status.stale i{background:#f0a020;box-shadow:none}#status.demo i{background:var(--yel)}
 #note{font-size:13px;color:#ccc;margin-top:6px}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 button{font:700 14px Archivo,system-ui,sans-serif;min-height:40px;padding:0 12px;border-radius:5px;border:2px solid var(--yel);background:#000;color:var(--yel);cursor:pointer}
@@ -302,7 +302,7 @@ const SOURCES=[
   {name:'adsb.fi',url:()=>'https://opendata.adsb.fi/api/v2/lat/'+LAT0+'/lon/'+LON0+'/dist/15'},
   {name:'airplanes.live',url:()=>'https://api.airplanes.live/v2/point/'+LAT0+'/'+LON0+'/15'},
 ];
-let src=0,fails=0,busy=false,nextTry=0;const errs={};
+let src=0,fails=0,busy=false,nextTry=0,lastOk=0;const errs={};
 async function tryFetch(s){
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),8000);
   try{const r=await fetch(s.url(),{cache:'no-store',signal:ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
@@ -312,17 +312,17 @@ async function tryFetch(s){
 async function poll(){
   if(busy||performance.now()<nextTry)return;busy=true;
   try{
-    const order=mode==='live'?[src]:SOURCES.map((_,k)=>k);
+    const order=mode==='live'?[src,...SOURCES.map((_,k)=>k).filter(k=>k!==src)]:SOURCES.map((_,k)=>k);
     for(const k of order){
       try{
         const j=await tryFetch(SOURCES[k]),list=j.ac||j.aircraft||[],now=performance.now();
         if(mode!=='live')stopDemo();
-        src=k;fails=0;for(const a of list)upsert(a,now);prune(now);
+        src=k;fails=0;lastOk=now;for(const a of list)upsert(a,now);prune(now);
         setMode('live','Live · '+list.length+' aircraft within 15 nm');
         note.textContent='Source: '+SOURCES[k].name+'.';return;
       }catch(e){errs[SOURCES[k].name]=e.message;}
     }
-    if(mode==='live'&&++fails<4){note.textContent='Feed hiccup, retrying…';return;}
+    if(mode==='live'&&performance.now()-lastOk<60000){st.className='live stale';st.querySelector('span').textContent='Live · last update '+Math.round((performance.now()-lastOk)/1000)+' s ago';note.textContent='Reconnecting… planes keep moving on their last heading meanwhile.';return;}
     setMode('demo','Demo traffic (not live)');
     const why=[...new Set(Object.values(errs))];note.textContent='Live feed unavailable: '+(why.length===1?why[0]+' for every source':Object.entries(errs).map(([n,m])=>n+' '+m).join('; '))+'. Retrying every 30 s.';
     nextTry=performance.now()+30000;startDemo();
@@ -412,7 +412,7 @@ const tmp=new THREE.Vector3(),reduce=matchMedia('(prefers-reduced-motion: reduce
 function frame(now){
   const dt=Math.min(0.1,(now-last)/1000);last=now;
   for(const p of planes.values()){
-    const age=Math.min(10,(now-p.t0)/1000),r=p.trk*Math.PI/180;
+    const age=Math.min(30,(now-p.t0)/1000),r=p.trk*Math.PI/180;
     const tx=p.x+Math.sin(r)*p.gs*age, tz=p.z-Math.cos(r)*p.gs*age;
     let ty=p.ground?H(tx,tz)*EX+1:p.y+p.vr*age;ty=Math.max(ty,H(tx,tz)*EX+1);
     tmp.set(tx,ty,tz);
