@@ -263,7 +263,7 @@ function prune(now){for(const[id,p]of planes)if(now-p.seen>60000){scene.remove(p
 const st=$('status'),note=$('note');
 function setMode(m,msg){mode=m;st.className=m;st.querySelector('span').textContent=msg;}
 // Set RELAY to your Cloudflare Worker URL (see relay/worker.js) so live data works on any website.
-const RELAY='';
+const RELAY='https://tiny-kpao.wbaenng.workers.dev/';
 const SOURCES=[
   ...(RELAY?[{name:'relay',url:()=>RELAY}]:[]),
   {name:'adsb.lol',url:()=>'https://api.adsb.lol/v2/point/'+LAT0+'/'+LON0+'/15'},
